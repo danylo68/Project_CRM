@@ -1,0 +1,153 @@
+datasource db {
+  provider     = "postgresql"
+  url          = env("DATABASE_URL")
+}
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+
+/* --- Enums utiles --- */
+enum Role {
+  ADMIN
+  STAFF
+  TRAINER
+}
+
+enum SessionStatus {
+  draft
+  open
+  closed
+  done
+  canceled
+}
+
+/* --- Region 1..n Agence --- */
+model Region {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String?  @unique
+  createdAt DateTime @default(now())
+
+  agences   Agence[]
+}
+
+/* --- Agence : appartient à une Region --- */
+model Agence {
+  id        String   @id @default(uuid())
+  name      String
+  code      String?  @unique
+  address   String?
+  city      String?
+  postal    String?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  // FK -> Region
+  regionId  String
+  region    Region   @relation(fields: [regionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  // Relations sortantes
+  users     User[]
+  sessions  Session[]
+
+  @@index([regionId])
+}
+
+/* --- User : rattaché (optionnellement) à une Agence --- */
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STAFF)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // FK optionnelle -> Agence
+  agenceId String?
+  agence   Agence? @relation(fields: [agenceId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([agenceId])
+}
+
+/* --- Entreprise 1..n Stagiaire --- */
+model Entreprise {
+  id         String    @id @default(uuid())
+  name       String
+  siret      String?   @unique
+  address    String?
+  city       String?
+  postal     String?
+  contact    String?
+  phone      String?
+  createdAt  DateTime  @default(now())
+
+  stagiaires Stagiaire[]
+}
+
+/* --- Stagiaire : appartient (optionnellement) à une Entreprise, n..n avec Session --- */
+model Stagiaire {
+  id          String     @id @default(uuid())
+  firstName   String
+  lastName    String
+  email       String?    @unique
+  phone       String?
+  birthdate   DateTime?
+  createdAt   DateTime   @default(now())
+
+  // FK optionnelle -> Entreprise
+  entrepriseId String?
+  entreprise   Entreprise? @relation(fields: [entrepriseId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  // n..n via Enrollment
+  enrollments Enrollment[]
+
+  @@index([entrepriseId])
+}
+
+/* --- Session : appartient à une Agence, n..n avec Stagiaire via Enrollment --- */
+model Session {
+  id            String        @id @default(uuid())
+  title         String
+  startDate     DateTime
+  endDate       DateTime
+  capacity      Int?
+  status        SessionStatus @default(draft)
+  modality      String?       // ex: présentiel / distanciel / hybride
+  createdAt     DateTime      @default(now())
+
+  // FK -> Agence (où se tient la session)
+  agenceId String
+  agence   Agence @relation(fields: [agenceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  // n..n via Enrollment
+  enrollments Enrollment[]
+
+  // garde-fou sur les dates (PostgreSQL via migration SQL; ici info documentaire)
+  // @@check(endDate >= startDate)  // à implémenter en SQL custom si nécessaire
+
+  @@index([agenceId])
+  @@index([startDate, endDate])
+}
+
+/* --- Table de jointure : Stagiaire <-> Session --- */
+model Enrollment {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  status      String   @default("requested") // ou enum si tu préfères
+
+  // FK -> Session
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  // FK -> Stagiaire
+  stagiaireId String
+  stagiaire   Stagiaire @relation(fields: [stagiaireId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  // Empêche les doublons d’inscription d’un même stagiaire à une même session
+  @@unique([sessionId, stagiaireId])
+  @@index([stagiaireId])
+  @@index([sessionId])
+}
