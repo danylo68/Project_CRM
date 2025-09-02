@@ -1,0 +1,13 @@
+# Node / build
+node_modules
+dist
+build
+
+# Env & secrets
+.env
+.env.*        # si vous avez .env.production, .env.local, etc.
+.secret*
+
+# Version control
+.git
+.gitignore
